@@ -1,0 +1,6 @@
+{
+  "name": "Gold Pulse",
+  "description": "XAUUSD Gold M1-M5 scalping bot, manual technical signals, TradingView charts, and XM MT5 account integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

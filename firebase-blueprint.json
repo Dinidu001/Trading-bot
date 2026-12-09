@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Gold Pulse user subscription state and package entitlement.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address from Google Sign-In."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in Admin approval queue."
+        },
+        "approvedPackage": {
+          "type": "string",
+          "enum": ["FREE", "LITE_BTC", "PREMIUM_ALL"],
+          "description": "Current active subscription tier unlocked by Admin approval."
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["NONE", "PENDING", "APPROVED", "REJECTED"],
+          "description": "Lifecycle status of the user's latest subscription payment."
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when Admin approved the package."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "displayName",
+        "approvedPackage",
+        "subscriptionStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SlipRequest": {
+      "title": "SlipRequest",
+      "description": "Bank transfer payment slip uploaded by a user for Lite ($10 BTC) or Premium ($30 BTC+XAUUSD) Auto Bot activation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the user who uploaded the payment slip."
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Email of the requesting user."
+        },
+        "userName": {
+          "type": "string",
+          "description": "Name of the requesting user."
+        },
+        "requestedPackage": {
+          "type": "string",
+          "enum": ["LITE_BTC", "PREMIUM_ALL"],
+          "description": "Requested Auto Bot package tier."
+        },
+        "amountUsd": {
+          "type": "integer",
+          "description": "Fixed package fee in USD ($10 for LITE_BTC, $30 for PREMIUM_ALL)."
+        },
+        "slipBase64": {
+          "type": "string",
+          "description": "Compressed JPEG thumbnail Base64 string of the uploaded bank transfer slip."
+        },
+        "bankReference": {
+          "type": "string",
+          "description": "Optional bank transfer note or reference number."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"],
+          "description": "Admin review decision."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "Admin identifier who reviewed the slip."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of Admin decision."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Submission server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "userName",
+        "requestedPackage",
+        "amountUsd",
+        "slipBase64",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Stores each authenticated user's approved Auto Bot subscription package and status."
+    },
+    "/slip_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/SlipRequest"
+      },
+      "description": "Stores bank slip verification requests submitted by users for Admin approval."
+    }
+  }
+}

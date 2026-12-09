@@ -1,0 +1,132 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == 'dinidusehan25@gmail.com' ||
+          request.auth.token.email == 'silvashean27@gmail.com'
+        ))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.approvedPackage in ['FREE', 'LITE_BTC', 'PREMIUM_ALL'] &&
+             data.subscriptionStatus in ['NONE', 'PENDING', 'APPROVED', 'REJECTED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('approvedAt' in data) || (data.approvedAt is timestamp && data.approvedAt <= request.time));
+    }
+
+    function isValidSlipRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() <= 160 &&
+             data.userName is string && data.userName.size() <= 100 &&
+             ((data.requestedPackage == 'LITE_BTC' && data.amountUsd == 10) ||
+              (data.requestedPackage == 'PREMIUM_ALL' && data.amountUsd == 30)) &&
+             data.slipBase64 is string && data.slipBase64.size() >= 1 && data.slipBase64.size() <= 300000 &&
+             (!('bankReference' in data) || (data.bankReference is string && data.bankReference.size() <= 120)) &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 160)) &&
+             (!('reviewedAt' in data) || (data.reviewedAt is timestamp && data.reviewedAt <= request.time));
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().approvedPackage == 'FREE' &&
+                       incoming().subscriptionStatus == 'NONE' &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'approvedPackage', 'subscriptionStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'approvedPackage', 'subscriptionStatus', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'approvedPackage', 'subscriptionStatus', 'createdAt', 'updatedAt', 'approvedAt']) && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['approvedPackage', 'subscriptionStatus', 'approvedAt', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          incoming().approvedPackage == existing().approvedPackage &&
+                          !('approvedAt' in incoming().diff(existing()).affectedKeys()) && (
+                            (incoming().subscriptionStatus == existing().subscriptionStatus &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+                            (incoming().subscriptionStatus == 'PENDING' &&
+                             existing().subscriptionStatus in ['NONE', 'REJECTED', 'PENDING', 'APPROVED'] &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'subscriptionStatus', 'updatedAt']))
+                          ))
+                       );
+
+      allow delete: if false;
+    }
+
+    match /slip_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'userName', 'requestedPackage', 'amountUsd', 'slipBase64', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'userName', 'requestedPackage', 'amountUsd', 'slipBase64', 'bankReference', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSlipRequest(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidSlipRequest(incoming()) &&
+                       isAdmin() &&
+                       existing().status == 'PENDING' &&
+                       incoming().status in ['APPROVED', 'REJECTED'] &&
+                       incoming().userId == existing().userId &&
+                       incoming().userEmail == existing().userEmail &&
+                       incoming().userName == existing().userName &&
+                       incoming().requestedPackage == existing().requestedPackage &&
+                       incoming().amountUsd == existing().amountUsd &&
+                       incoming().slipBase64 == existing().slipBase64 &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && (isAdmin() || (existing().userId == request.auth.uid && existing().status == 'PENDING'));
+    }
+  }
+}
